@@ -1,0 +1,862 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>GPS Tracker — Multi-Device Consent Dashboard</title>
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+<style>
+:root{--bg:#090e19;--panel:#111a2b;--panel2:#172238;--line:#263550;--txt:#edf4ff;--muted:#91a3bd;--blue:#58a6ff;--green:#35d49a;--amber:#f6b73c;--red:#ff647c}
+*{box-sizing:border-box}
+body{margin:0;background:radial-gradient(circle at 10% 0%,#142747 0,transparent 35%),var(--bg);color:var(--txt);font:15px Inter,system-ui,Arial}
+header{height:72px;border-bottom:1px solid var(--line);display:flex;align-items:center;justify-content:space-between;padding:0 max(22px,calc((100vw - 1200px)/2));background:#0b1220dd;position:sticky;top:0;z-index:20;backdrop-filter:blur(12px)}
+.brand{font-weight:800;letter-spacing:.08em}.brand span{color:var(--blue)}
+.pill{border:1px solid var(--line);border-radius:30px;padding:8px 12px;color:var(--muted);font-size:12px;display:inline-flex;align-items:center;gap:6px}
+.dot{display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--green)}
+main{max-width:1200px;margin:28px auto;padding:0 20px}
+.top{display:flex;justify-content:space-between;align-items:end;gap:16px;margin-bottom:22px}
+.eyebrow{color:var(--blue);font-size:11px;font-weight:800;letter-spacing:.16em}
+.top h1{font-size:clamp(25px,4vw,36px);margin:7px 0}.muted{color:var(--muted);font-size:13px}
+.tabs{display:flex;gap:8px;margin-bottom:18px;flex-wrap:wrap}
+.tab,button{border:1px solid var(--line);background:var(--panel2);color:var(--txt);border-radius:10px;padding:11px 15px;font-weight:650;cursor:pointer;transition:all .2s ease}
+.tab:hover:not(:disabled),button:hover:not(:disabled){border-color:var(--blue)}
+.tab.active,button.primary{background:linear-gradient(135deg,#287bd6,#4b9cf5);border-color:#398ce9;color:#fff}
+.tab:disabled,button:disabled{opacity:.45;cursor:not-allowed}
+.grid{display:grid;grid-template-columns:1.55fr 1fr;gap:16px}
+.panel,.metric{background:linear-gradient(145deg,#131e31,#0f1727);border:1px solid var(--line);border-radius:16px;padding:18px;box-shadow:0 12px 35px #0002}
+.panel h2{font-size:15px;margin:0 0 15px}
+.mapwrap{height:390px;border-radius:12px;overflow:hidden;background:#172238;position:relative;z-index:1}
+.metrics{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin-bottom:16px}
+.metric small{color:var(--muted);display:block;margin-bottom:9px}
+.metric strong{font-size:22px}
+.metric .sub{font-size:11px;color:var(--muted);margin-top:6px}
+.right{display:grid;gap:16px;align-content:start}
+.row{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:11px 0;border-bottom:1px solid var(--line)}
+.row:last-child{border:0}
+.value{font-weight:700}
+.status{font-size:12px;color:var(--muted)}
+.green{color:var(--green)}.red{color:var(--red)}.amber{color:var(--amber)}
+input{width:100%;background:#0a1220;border:1px solid var(--line);color:var(--txt);padding:12px;border-radius:10px;margin:7px 0 12px;outline:none;font-family:inherit}
+input:focus{border-color:var(--blue)}
+label{font-size:12px;color:var(--muted)}
+.notice{background:#1c2a40;border:1px solid #304969;color:#c7d8f1;border-radius:10px;padding:12px;font-size:12px;line-height:1.5;margin:12px 0}
+.actions{display:flex;gap:8px;flex-wrap:wrap}.actions button{flex:1}
+.hidden{display:none!important}
+.toast-stack{position:fixed;top:82px;right:20px;z-index:50;display:flex;flex-direction:column;gap:8px;max-width:360px;width:calc(100vw - 40px);pointer-events:none}
+.toast{pointer-events:auto;background:linear-gradient(145deg,#15233b,#0e1829);border:1px solid #35517a;color:var(--txt);padding:12px 14px;border-radius:12px;box-shadow:0 12px 30px #0006;font-size:12px;line-height:1.45;display:flex;align-items:flex-start;justify-content:space-between;gap:10px}
+.toast.ok{border-color:rgba(53,212,154,.45)}
+.badge-online{display:inline-flex;align-items:center;gap:6px;padding:4px 10px;border-radius:999px;font-size:11px;font-weight:700;background:rgba(53,212,154,.14);color:var(--green);border:1px solid rgba(53,212,154,.35)}
+.badge-offline{display:inline-flex;align-items:center;gap:6px;padding:4px 10px;border-radius:999px;font-size:11px;font-weight:700;background:rgba(255,100,124,.12);color:var(--red);border:1px solid rgba(255,100,124,.3)}
+.search-results{margin:6px 0 12px;border:1px solid var(--line);border-radius:10px;background:#0a1220;max-height:145px;overflow-y:auto}
+.search-item{display:flex;justify-content:space-between;align-items:center;padding:9px 12px;border-bottom:1px solid var(--line);cursor:pointer;font-size:12px}
+.search-item:last-child{border:0}
+.search-item:hover{background:#132036}
+#devicePanel{max-width:680px;margin:0 auto}
+.recording{color:var(--red);font-weight:800}
+.foot{margin:24px 0;color:var(--muted);font-size:11px;text-align:center}
+@media(max-width:850px){.grid{grid-template-columns:1fr}.metrics{grid-template-columns:1fr 1fr}.top{align-items:start;flex-direction:column}}
+@media(max-width:480px){header{padding:0 16px}.metrics{grid-template-columns:1fr}.mapwrap{height:300px}}
+</style>
+</head>
+<body>
+<header>
+  <div class="brand">NEXUS<span> / GPS</span></div>
+  <div class="pill"><i class="dot" id="connDot"></i><span id="connection">Menyiapkan koneksi...</span></div>
+</header>
+<div class="toast-stack" id="toastStack" aria-live="polite"></div>
+
+<main>
+  <div class="top">
+    <div>
+      <div class="eyebrow">DEVICE MONITORING SYSTEM</div>
+      <h1>GPS Tracker Dashboard</h1>
+      <div class="muted">Pemantauan perangkat melalui sesi berbagi yang disetujui pemilik perangkat.</div>
+    </div>
+    <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
+      <span id="headerOnlineBadge" class="badge-offline"><i class="dot" style="background:var(--red);margin:0"></i>OFFLINE</span>
+      <div class="pill">ID DIPANTAU: <b style="color:white" id="headerDeviceId">—</b></div>
+    </div>
+  </div>
+    <div class="pill">ID DIPANTAU: <b style="color:white" id="headerDeviceId">—</b></div>
+  </div>
+
+  <div class="tabs">
+    <button type="button" class="tab active" id="dashTab">Dashboard</button>
+    <button type="button" class="tab" id="deviceTab">Mode Perangkat</button>
+  </div>
+
+  <!-- DASHBOARD VIEW -->
+  <section id="dashboard">
+    <div class="metrics">
+      <div class="metric">
+        <small>STATUS PERANGKAT</small>
+        <strong id="deviceStatus" class="red">Offline</strong>
+        <div class="sub" id="lastSeen">Menunggu perangkat terhubung</div>
+      </div>
+      <div class="metric">
+        <small>LEVEL BATERAI</small>
+        <strong id="battery">—</strong>
+        <div class="sub" id="charging">Data dari perangkat</div>
+      </div>
+      <div class="metric">
+        <small>AKURASI GPS</small>
+        <strong id="accuracy">—</strong>
+        <div class="sub">Estimasi akurasi lokasi</div>
+      </div>
+    </div>
+
+    <div class="grid">
+      <div class="panel">
+        <h2>Lokasi perangkat</h2>
+        <div id="map" class="mapwrap"></div>
+        <div class="row"><span class="muted">Koordinat</span><span class="value" id="coords">Belum tersedia</span></div>
+        <div class="row"><span class="muted">Pembaruan terakhir</span><span class="value" id="updated">—</span></div>
+      </div>
+
+      <div class="right">
+        <div class="panel">
+          <h2>Perangkat terdaftar &amp; Send Link</h2>
+          <label for="watchDeviceInput">Search / pilih ID perangkat yang dipantau</label>
+          <div class="actions" style="margin-bottom:6px">
+            <input id="watchDeviceInput" value="" placeholder="Cari atau ketik ID (mis. DEV-XXXX-XXXX)" style="margin:0;flex:2" autocomplete="off">
+            <button type="button" id="applyWatchIdBtn" class="primary" style="flex:1">Cari ID</button>
+          </div>
+          <div id="searchIdResults" class="search-results hidden"></div>
+
+          <label for="inviteLinkInput">Send Link (bagikan ke perangkat target untuk izin GPS)</label>
+          <div class="actions" style="margin-bottom:8px">
+            <input id="inviteLinkInput" value="" readonly style="margin:0;flex:2;font-size:12px;color:#b8d4ff">
+            <button type="button" id="copyInviteLinkBtn" style="flex:1">Salin Link</button>
+          </div>
+          <div class="status" id="linkVisitNotice" style="margin-bottom:10px">Menunggu perangkat membuka Send Link...</div>
+
+          <div class="row"><span>Status Online (GPS Diizinkan)</span><b id="onlinePresenceBadge"><span class="badge-offline">OFFLINE</span></b></div>
+          <div class="row"><span>ID aktif dipantau</span><b id="activeWatchLabel">—</b></div>
+          <div class="row"><span>Lokasi ID target</span><b id="targetLocationSummary" class="muted">Belum diperiksa</b></div>
+          <div class="row"><span>ID HP ini</span><b id="localOwnDeviceLabel" class="amber">—</b></div>
+          <div class="row"><span>Status izin</span><b id="permissionState">Belum diberikan</b></div>
+          <div class="row"><span>Berbagi lokasi</span><b id="sharingState">Tidak aktif</b></div>
+          <div class="notice">
+            Kirim <b>Send Link</b> ke perangkat yang ingin berbagi lokasi. Saat perangkat membuka link tersebut, notifikasi kunjungan akan muncul, dan setelah pemilik perangkat mengizinkan GPS, statusnya tampil <b>ONLINE</b> di dashboard.
+          </div>
+        </div>
+
+        <div class="panel">
+          <h2>Kontrol sesi</h2>
+          <div class="actions">
+            <button type="button" class="primary" id="refreshBtn">Perbarui status</button>
+            <button type="button" id="checkTargetIdBtn">Cek ID target</button>
+            <button type="button" id="centerBtn">Pusatkan peta</button>
+          </div>
+          <div class="status" id="sessionNote" style="margin-top:12px">Dashboard menerima data hanya saat perangkat online dan berbagi lokasi.</div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- DEVICE CONSENT MODE VIEW -->
+  <section id="devicePanel" class="panel hidden">
+    <div class="eyebrow">OWNER CONSENT REQUIRED</div>
+    <h2 style="font-size:22px;margin:7px 0">Mode Perangkat — <span id="devicePanelTitle">—</span></h2>
+    <p class="muted">Setiap perangkat/HP otomatis dibuatkan ID unik berbeda. Pemilik HP harus menekan tombol mulai dan menyetujui izin browser untuk membagikan lokasinya.</p>
+
+    <label for="deviceId">ID unik perangkat (HP ini)</label>
+    <div class="actions" style="margin-bottom:10px;align-items:center">
+      <input id="deviceId" value="" placeholder="DEV-XXXX-XXXX" style="margin:0;flex:2;font-weight:700;letter-spacing:.05em">
+      <button type="button" id="copyDeviceIdBtn" style="flex:1">Salin ID</button>
+      <button type="button" id="regenerateDeviceIdBtn" style="flex:1">ID Baru</button>
+    </div>
+
+    <div class="notice">
+      <b>Data yang akan dibagikan:</b> lokasi GPS dan status baterai (jika browser mendukung). Berbagi dapat dihentikan kapan saja. Rekaman suara tidak dikirim ke dashboard; fitur rekam hanya tersedia secara lokal dengan izin mikrofon dan tindakan sadar pemilik perangkat.
+    </div>
+
+    <div class="actions">
+      <button type="button" class="primary" id="startShare">Setujui &amp; mulai berbagi lokasi</button>
+      <button type="button" id="stopShare" disabled>Hentikan berbagi</button>
+    </div>
+
+    <div class="row"><span>Status GPS</span><b id="gpsStatus">Belum dimulai</b></div>
+    <div class="row"><span>Status izin</span><b id="gpsPermission">Belum diminta</b></div>
+    <div class="row"><span>Izin sistem GPS (Browser)</span><b id="browserGeoPerm" class="amber">Memeriksa...</b></div>
+    <div class="row"><span>Izin sistem Mikrofon (Browser)</span><b id="browserMicPerm" class="amber">Memeriksa...</b></div>
+    <div class="row"><span>Info baterai lokal</span><b id="localBatteryInfo">—</b></div>
+    <div class="actions" style="margin-top:10px">
+      <button type="button" id="checkBrowserPermsBtn">Periksa ulang izin sistem</button>
+    </div>
+
+    <hr style="border:0;border-top:1px solid var(--line);margin:20px 0">
+
+    <h2>Rekaman suara lokal</h2>
+    <p class="muted">Rekaman hanya disimpan pada perangkat ini dan tidak dikirim ke pengguna lain.</p>
+    <div class="actions">
+      <button type="button" id="recordBtn">Mulai rekam (minta izin mikrofon)</button>
+      <button type="button" id="stopRecord" disabled>Hentikan rekaman</button>
+    </div>
+    <div id="recordStatus" class="status" style="margin-top:12px">Perekam tidak aktif</div>
+    <audio id="playback" controls class="hidden" style="width:100%;margin-top:12px"></audio>
+  </section>
+
+  <div class="foot">Demo berbasis persetujuan • HTTPS diperlukan untuk GPS/mikrofon di luar localhost • Jangan gunakan untuk memantau orang tanpa izin.</div>
+</main>
+
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script>
+const $ = id => document.getElementById(id);
+
+function generateUniqueDeviceId() {
+  const bytes = new Uint8Array(4);
+  if (window.crypto && window.crypto.getRandomValues) {
+    window.crypto.getRandomValues(bytes);
+  } else {
+    for (let i = 0; i < bytes.length; i++) {
+      bytes[i] = Math.floor(Math.random() * 256);
+    }
+  }
+  const partA = ((bytes[0] << 8) | bytes[1]).toString(16).toUpperCase().padStart(4, '0');
+  const partB = ((bytes[2] << 8) | bytes[3]).toString(16).toUpperCase().padStart(4, '0');
+  return `DEV-${partA}-${partB}`;
+}
+
+const OWN_DEVICE_KEY = 'nexus_gps_own_device_id_v1';
+const STORAGE_PREFIX = 'nexus_gps_state_';
+
+function getOrCreateOwnDeviceId() {
+  try {
+    let saved = localStorage.getItem(OWN_DEVICE_KEY);
+    if (!saved || saved === 'DEVICE-001') {
+      saved = generateUniqueDeviceId();
+      localStorage.setItem(OWN_DEVICE_KEY, saved);
+    }
+    return saved;
+  } catch (e) {
+    return generateUniqueDeviceId();
+  }
+}
+
+let map = null;
+let marker = null;
+let watchId = null;
+let batteryManager = null;
+let batteryListenersAttached = false;
+let recorder = null;
+let recordChunks = [];
+let activeRecorderStream = null;
+let ownDeviceId = getOrCreateOwnDeviceId();
+let watchedDeviceId = ownDeviceId;
+let channel = null;
+
+function pushNotification(message, type = 'info') {
+  const stack = $('toastStack');
+  if (!stack) return;
+  const item = document.createElement('div');
+  item.className = `toast ${type === 'ok' ? 'ok' : ''}`;
+  const timeStr = new Date().toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+  item.innerHTML = `<div><b>[${timeStr}]</b> ${message}</div><button type="button" style="padding:2px 7px;font-size:11px;border-radius:6px" aria-label="Tutup">×</button>`;
+  const closeBtn = item.querySelector('button');
+  const removeToast = () => {
+    if (item.parentNode) item.parentNode.removeChild(item);
+  };
+  closeBtn.onclick = removeToast;
+  stack.appendChild(item);
+  setTimeout(removeToast, 6000);
+}
+
+function buildSendLinkForId(devId) {
+  const cleanId = (devId || ownDeviceId || '').trim().toUpperCase();
+  try {
+    const url = new URL(window.location.href);
+    url.searchParams.set('device', cleanId);
+    url.searchParams.set('mode', 'device');
+    return url.toString();
+  } catch (e) {
+    return `?device=${encodeURIComponent(cleanId)}&mode=device`;
+  }
+}
+
+function syncSendLinkUI() {
+  const linkVal = buildSendLinkForId(watchedDeviceId);
+  if ($('inviteLinkInput')) {
+    $('inviteLinkInput').value = linkVal;
+  }
+}
+
+function setOnlinePresenceUI(isOnline, gpsAllowed) {
+  const active = Boolean(isOnline && gpsAllowed);
+  const badgeHtml = active
+    ? '<span class="badge-online"><i class="dot" style="background:var(--green);margin:0"></i>ONLINE • GPS AKTIF</span>'
+    : '<span class="badge-offline"><i class="dot" style="background:var(--red);margin:0"></i>OFFLINE</span>';
+
+  if ($('onlinePresenceBadge')) {
+    $('onlinePresenceBadge').innerHTML = badgeHtml;
+  }
+  if ($('headerOnlineBadge')) {
+    $('headerOnlineBadge').className = active ? 'badge-online' : 'badge-offline';
+    $('headerOnlineBadge').innerHTML = active
+      ? '<i class="dot" style="background:var(--green);margin:0"></i>ONLINE'
+      : '<i class="dot" style="background:var(--red);margin:0"></i>OFFLINE';
+  }
+}
+
+function getKnownDeviceIds() {
+  const ids = new Set([ownDeviceId, watchedDeviceId]);
+  try {
+    for (let i = 0; i < localStorage.length; i++) {
+      const k = localStorage.key(i);
+      if (k && k.startsWith(STORAGE_PREFIX)) {
+        const idPart = k.slice(STORAGE_PREFIX.length).trim().toUpperCase();
+        if (idPart) ids.add(idPart);
+      }
+    }
+  } catch (e) {}
+  return Array.from(ids);
+}
+
+function renderSearchResults(queryText) {
+  const box = $('searchIdResults');
+  if (!box) return;
+  const q = (queryText || '').trim().toUpperCase();
+  const candidates = getKnownDeviceIds().filter(id => !q || id.includes(q));
+
+  if (!q || candidates.length === 0) {
+    box.classList.add('hidden');
+    box.innerHTML = '';
+    return;
+  }
+
+  box.innerHTML = candidates.map(id => {
+    let statusTxt = 'Offline';
+    try {
+      const raw = localStorage.getItem(STORAGE_PREFIX + id);
+      if (raw) {
+        const st = JSON.parse(raw);
+        if (st.online && st.gpsGranted) statusTxt = 'Online';
+      }
+    } catch (e) {}
+    const cls = statusTxt === 'Online' ? 'green' : 'red';
+    return `<div class="search-item" data-id="${id}"><b>${id}</b><span class="${cls}">${statusTxt}</span></div>`;
+  }).join('');
+
+  box.classList.remove('hidden');
+  box.querySelectorAll('.search-item').forEach(el => {
+    el.onclick = () => {
+      const selectedId = el.getAttribute('data-id');
+      $('watchDeviceInput').value = selectedId;
+      box.classList.add('hidden');
+      selectWatchedDevice(selectedId);
+    };
+  });
+}
+
+function selectWatchedDevice(rawId) {
+  const val = (rawId || '').trim().toUpperCase();
+  if (!val) {
+    pushNotification('Masukkan ID target terlebih dahulu untuk memeriksa lokasi.', 'info');
+    return;
+  }
+  watchedDeviceId = val;
+  if ($('watchDeviceInput')) {
+    $('watchDeviceInput').value = val;
+  }
+  syncDeviceIdLabels();
+  syncSendLinkUI();
+  loadCachedStateForDevice(watchedDeviceId);
+
+  let hasLocation = false;
+  try {
+    const raw = localStorage.getItem(STORAGE_PREFIX + watchedDeviceId);
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      if (parsed && parsed.location && typeof parsed.location.lat === 'number' && typeof parsed.location.lng === 'number') {
+        hasLocation = true;
+        if ($('targetLocationSummary')) {
+          $('targetLocationSummary').textContent = `${parsed.location.lat.toFixed(6)}, ${parsed.location.lng.toFixed(6)}`;
+          $('targetLocationSummary').className = 'green';
+        }
+        if (map) {
+          map.setView([parsed.location.lat, parsed.location.lng], 15);
+        }
+      }
+    }
+  } catch (e) {}
+
+  if (!hasLocation && $('targetLocationSummary')) {
+    $('targetLocationSummary').textContent = 'Lokasi belum dibagikan';
+    $('targetLocationSummary').className = 'muted';
+  }
+
+  pushNotification(
+    hasLocation
+      ? `Lokasi ID target <b>${watchedDeviceId}</b> ditemukan dan ditampilkan di peta.`
+      : `Memeriksa ID target <b>${watchedDeviceId}</b> — belum ada data lokasi aktif.`,
+    hasLocation ? 'ok' : 'info'
+  );
+}
+
+function formatPermissionLabel(state) {
+  if (state === 'granted') return { text: 'Diizinkan (Granted)', cls: 'green' };
+  if (state === 'denied') return { text: 'Diblokir (Denied)', cls: 'red' };
+  if (state === 'prompt') return { text: 'Menunggu persetujuan (Prompt)', cls: 'amber' };
+  return { text: 'Tidak tersedia', cls: '' };
+}
+
+async function refreshBrowserPermissionsUI() {
+  const geoEl = $('browserGeoPerm');
+  const micEl = $('browserMicPerm');
+  if (!navigator.permissions || !navigator.permissions.query) {
+    if (geoEl) { geoEl.textContent = 'Cek manual saat mulai'; geoEl.className = 'amber'; }
+    if (micEl) { micEl.textContent = 'Cek manual saat rekam'; micEl.className = 'amber'; }
+    return;
+  }
+
+  try {
+    const geoStatus = await navigator.permissions.query({ name: 'geolocation' });
+    const formattedGeo = formatPermissionLabel(geoStatus.state);
+    if (geoEl) {
+      geoEl.textContent = formattedGeo.text;
+      geoEl.className = formattedGeo.cls;
+    }
+    geoStatus.onchange = () => {
+      const updated = formatPermissionLabel(geoStatus.state);
+      if (geoEl) {
+        geoEl.textContent = updated.text;
+        geoEl.className = updated.cls;
+      }
+    };
+  } catch (e) {
+    if (geoEl) { geoEl.textContent = 'Menunggu persetujuan'; geoEl.className = 'amber'; }
+  }
+
+  try {
+    const micStatus = await navigator.permissions.query({ name: 'microphone' });
+    const formattedMic = formatPermissionLabel(micStatus.state);
+    if (micEl) {
+      micEl.textContent = formattedMic.text;
+      micEl.className = formattedMic.cls;
+    }
+    micStatus.onchange = () => {
+      const updated = formatPermissionLabel(micStatus.state);
+      if (micEl) {
+        micEl.textContent = updated.text;
+        micEl.className = updated.cls;
+      }
+    };
+  } catch (e) {
+    if (micEl) { micEl.textContent = 'Menunggu persetujuan'; micEl.className = 'amber'; }
+  }
+}
+
+function syncDeviceIdLabels() {
+  $('headerDeviceId').textContent = watchedDeviceId;
+  $('activeWatchLabel').textContent = watchedDeviceId;
+  $('localOwnDeviceLabel').textContent = ownDeviceId;
+  $('devicePanelTitle').textContent = ownDeviceId;
+  if (!$('watchDeviceInput').value) {
+    $('watchDeviceInput').value = watchedDeviceId;
+  }
+  if (!$('deviceId').value) {
+    $('deviceId').value = ownDeviceId;
+  }
+  syncSendLinkUI();
+}
+
+function initMap() {
+  if (typeof L === 'undefined') return;
+  map = L.map('map').setView([-6.2, 106.816666], 11);
+  L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+    maxZoom: 19,
+    attribution: '&copy; OpenStreetMap'
+  }).addTo(map);
+}
+
+function showPosition(loc, devId) {
+  if (!loc || typeof loc.lat !== 'number' || typeof loc.lng !== 'number') return;
+  const { lat, lng, accuracy } = loc;
+  $('deviceStatus').textContent = 'Online';
+  $('deviceStatus').className = 'green';
+  $('lastSeen').textContent = 'Terhubung sekarang';
+  $('coords').textContent = `${lat.toFixed(6)}, ${lng.toFixed(6)}`;
+  $('accuracy').textContent = accuracy != null ? `${Math.round(accuracy)} m` : '—';
+  $('updated').textContent = new Date(loc.timestamp || Date.now()).toLocaleString('id-ID');
+  $('permissionState').textContent = 'Diberikan';
+  $('permissionState').className = 'green';
+  $('sharingState').textContent = 'Aktif';
+  $('sharingState').className = 'green';
+
+  if (map && typeof L !== 'undefined') {
+    const ll = [lat, lng];
+    if (!marker) {
+      marker = L.marker(ll).addTo(map).bindPopup(devId || watchedDeviceId);
+    } else {
+      marker.setLatLng(ll).setPopupContent(devId || watchedDeviceId);
+    }
+    map.setView(ll, 15);
+  }
+  if ($('targetLocationSummary')) {
+    $('targetLocationSummary').textContent = `${lat.toFixed(6)}, ${lng.toFixed(6)}`;
+    $('targetLocationSummary').className = 'green';
+  }
+}
+
+function showBattery(bat) {
+  if (!bat || typeof bat.level !== 'number') return;
+  const pct = Math.round(bat.level * 100);
+  const chargeText = bat.charging ? 'Sedang mengisi daya' : 'Tidak mengisi daya';
+  if ($('battery')) $('battery').textContent = `${pct}%`;
+  if ($('charging')) $('charging').textContent = chargeText;
+  if ($('localBatteryInfo')) $('localBatteryInfo').textContent = `${pct}% (${chargeText})`;
+}
+
+function setOfflineUI() {
+  if ($('deviceStatus')) {
+    $('deviceStatus').textContent = 'Offline';
+    $('deviceStatus').className = 'red';
+  }
+  if ($('lastSeen')) {
+    $('lastSeen').textContent = 'Tidak ada sesi berbagi aktif';
+  }
+  if ($('sharingState')) {
+    $('sharingState').textContent = 'Tidak aktif';
+    $('sharingState').className = '';
+  }
+  setOnlinePresenceUI(false, false);
+}
+
+function persistAndBroadcast(payload) {
+  if (!payload || !payload.id) return;
+  const storageKey = STORAGE_PREFIX + payload.id;
+  let merged = { ...payload };
+  try {
+    const prevRaw = localStorage.getItem(storageKey);
+    if (prevRaw) {
+      const prev = JSON.parse(prevRaw);
+      merged = {
+        ...prev,
+        ...payload,
+        location: payload.location !== undefined ? payload.location : prev.location,
+        battery: payload.battery !== undefined ? payload.battery : prev.battery,
+        lastVisitedAt: payload.lastVisitedAt || prev.lastVisitedAt
+      };
+    }
+    localStorage.setItem(storageKey, JSON.stringify(merged));
+  } catch (e) {}
+
+  try {
+    if (channel) {
+      channel.postMessage(merged);
+    }
+  } catch (e) {}
+
+  handleIncomingPayload(merged);
+}
+
+function handleIncomingPayload(data) {
+  if (!data || data.id !== watchedDeviceId) return;
+
+  if (data.type === 'link_visited') {
+    const visitedAt = new Date(data.visitedAt || Date.now()).toLocaleTimeString('id-ID');
+    if ($('linkVisitNotice')) {
+      $('linkVisitNotice').innerHTML = `<span class="green">● Perangkat <b>${data.id}</b> membuka Send Link pada ${visitedAt}</span>`;
+    }
+    pushNotification(`ID target <b>${data.id}</b> telah membuka Send Link (${visitedAt}).`, 'ok');
+    return;
+  }
+
+  if (data.online === false || data.gpsGranted === false) {
+    setOfflineUI();
+    return;
+  }
+  if (data.location) showPosition(data.location, data.id);
+  if (data.battery) showBattery(data.battery);
+  setOnlinePresenceUI(Boolean(data.online), Boolean(data.gpsGranted));
+}
+
+function loadCachedStateForDevice(devId) {
+  try {
+    const raw = localStorage.getItem(STORAGE_PREFIX + devId);
+    if (!raw) {
+      setOfflineUI();
+      $('coords').textContent = 'Belum tersedia';
+      $('updated').textContent = '—';
+      $('battery').textContent = '—';
+      $('charging').textContent = 'Data dari perangkat';
+      $('accuracy').textContent = '—';
+      $('permissionState').textContent = 'Belum diberikan';
+      $('permissionState').className = '';
+      if ($('linkVisitNotice')) {
+        $('linkVisitNotice').textContent = 'Menunggu perangkat membuka Send Link...';
+      }
+      return;
+    }
+    const parsed = JSON.parse(raw);
+    if (parsed.lastVisitedAt && $('linkVisitNotice')) {
+      const t = new Date(parsed.lastVisitedAt).toLocaleTimeString('id-ID');
+      $('linkVisitNotice').innerHTML = `<span class="green">● Perangkat <b>${devId}</b> terakhir membuka Send Link pukul ${t}</span>`;
+    }
+    if (parsed.online === false || parsed.gpsGranted === false) {
+      setOfflineUI();
+    } else if (parsed.location) {
+      showPosition(parsed.location, devId);
+      setOnlinePresenceUI(Boolean(parsed.online), Boolean(parsed.gpsGranted));
+    }
+    if (parsed.battery) showBattery(parsed.battery);
+  } catch (e) {
+    setOfflineUI();
+  }
+}
+
+function setupRealtimeTransport() {
+  if ('BroadcastChannel' in window) {
+    channel = new BroadcastChannel('nexus_gps_consent_channel');
+    channel.onmessage = ev => handleIncomingPayload(ev.data);
+  }
+  window.addEventListener('storage', ev => {
+    if (ev.key === STORAGE_PREFIX + watchedDeviceId && ev.newValue) {
+      try {
+        handleIncomingPayload(JSON.parse(ev.newValue));
+      } catch (e) {}
+    }
+  });
+  if ($('connDot')) $('connDot').style.background = 'var(--green)';
+  if ($('connection')) {
+    $('connection').textContent = 'Sinkronisasi lokal aktif';
+    $('connection').style.color = 'var(--green)';
+  }
+}
+
+$('dashTab').onclick = () => {
+  $('dashboard').classList.remove('hidden');
+  $('devicePanel').classList.add('hidden');
+  $('dashTab').classList.add('active');
+  $('deviceTab').classList.remove('active');
+  if (map) setTimeout(() => map.invalidateSize(), 100);
+};
+
+$('deviceTab').onclick = () => {
+  $('dashboard').classList.add('hidden');
+  $('devicePanel').classList.remove('hidden');
+  $('deviceTab').classList.add('active');
+  $('dashTab').classList.remove('active');
+  refreshBrowserPermissionsUI();
+};
+
+// Watch ID Search & Selector
+if ($('watchDeviceInput')) {
+  $('watchDeviceInput').addEventListener('input', e => {
+    renderSearchResults(e.target.value);
+  });
+  $('watchDeviceInput').addEventListener('keydown', e => {
+    if (e.key === 'Enter') {
+      e.preventDefault();
+      $('searchIdResults')?.classList.add('hidden');
+      selectWatchedDevice($('watchDeviceInput').value);
+    }
+  });
+}
+
+$('applyWatchIdBtn').onclick = () => {
+  $('searchIdResults')?.classList.add('hidden');
+  selectWatchedDevice($('watchDeviceInput').value);
+};
+
+if ($('copyInviteLinkBtn')) {
+  $('copyInviteLinkBtn').onclick = async () => {
+    syncSendLinkUI();
+    const linkText = $('inviteLinkInput').value;
+    try {
+      await navigator.clipboard.writeText(linkText);
+    } catch (e) {
+      $('inviteLinkInput').select();
+      document.execCommand('copy');
+    }
+    pushNotification(`Send Link untuk ID <b>${watchedDeviceId}</b> disalin.`, 'ok');
+  };
+}
+
+// Copy & Regenerate Device ID
+$('copyDeviceIdBtn').onclick = async () => {
+  const idVal = $('deviceId').value.trim() || ownDeviceId;
+  try {
+    await navigator.clipboard.writeText(idVal);
+    $('sessionNote').textContent = `ID perangkat ${idVal} disalin ke clipboard.`;
+  } catch (e) {
+    $('deviceId').select();
+    document.execCommand('copy');
+  }
+};
+
+$('regenerateDeviceIdBtn').onclick = () => {
+  if (watchId !== null) return;
+  const freshId = generateUniqueDeviceId();
+  ownDeviceId = freshId;
+  try {
+    localStorage.setItem(OWN_DEVICE_KEY, freshId);
+  } catch (e) {}
+  $('deviceId').value = freshId;
+  if (watchedDeviceId === $('activeWatchLabel').textContent) {
+    watchedDeviceId = freshId;
+    $('watchDeviceInput').value = freshId;
+  }
+  syncDeviceIdLabels();
+  loadCachedStateForDevice(watchedDeviceId);
+};
+
+// GPS & Battery Consent Sharing
+$('startShare').onclick = async () => {
+  if (!navigator.geolocation) {
+    $('gpsStatus').textContent = 'GPS tidak didukung browser ini';
+    return;
+  }
+
+  const currentDevId = ($('deviceId').value.trim() || ownDeviceId).toUpperCase();
+  ownDeviceId = currentDevId;
+  $('deviceId').value = currentDevId;
+  syncDeviceIdLabels();
+
+  try {
+    const pos = await new Promise((res, rej) => {
+      navigator.geolocation.getCurrentPosition(res, rej, {
+        enableHighAccuracy: true,
+        timeout: 15000
+      });
+    });
+
+    $('gpsPermission').textContent = 'Diberikan';
+    $('gpsPermission').className = 'green';
+    refreshBrowserPermissionsUI();
+    $('gpsStatus').textContent = `Berbagi aktif (${currentDevId})`;
+    $('stopShare').disabled = false;
+    $('startShare').disabled = true;
+
+    const sendPos = p => {
+      persistAndBroadcast({
+        id: currentDevId,
+        online: true,
+        gpsGranted: true,
+        location: {
+          lat: p.coords.latitude,
+          lng: p.coords.longitude,
+          accuracy: p.coords.accuracy,
+          timestamp: p.timestamp
+        }
+      });
+    };
+
+    sendPos(pos);
+    pushNotification(`GPS diizinkan & status <b>${currentDevId}</b> kini <b>ONLINE</b>.`, 'ok');
+    watchId = navigator.geolocation.watchPosition(
+      sendPos,
+      e => {
+        $('gpsStatus').textContent = `GPS: ${e.message}`;
+      },
+      { enableHighAccuracy: true, maximumAge: 3000, timeout: 20000 }
+    );
+
+    if ('getBattery' in navigator) {
+      try {
+        batteryManager = await navigator.getBattery();
+        const sendBattery = () => {
+          const batPayload = {
+            level: batteryManager.level,
+            charging: batteryManager.charging
+          };
+          showBattery(batPayload);
+          persistAndBroadcast({
+            id: currentDevId,
+            online: true,
+            gpsGranted: true,
+            battery: batPayload
+          });
+        };
+        sendBattery();
+        if (!batteryListenersAttached) {
+          batteryManager.addEventListener('levelchange', sendBattery);
+          batteryManager.addEventListener('chargingchange', sendBattery);
+          batteryListenersAttached = true;
+        }
+      } catch (e) {}
+    }
+  } catch (err) {
+    $('gpsPermission').textContent = 'Ditolak / gagal';
+    $('gpsPermission').className = 'red';
+    refreshBrowserPermissionsUI();
+    $('gpsStatus').textContent = err && err.message ? err.message : 'Gagal mengakses GPS';
+    persistAndBroadcast({ id: currentDevId, online: false, gpsGranted: false });
+  }
+};
+
+$('stopShare').onclick = () => {
+  if (watchId !== null) {
+    navigator.geolocation.clearWatch(watchId);
+    watchId = null;
+  }
+  const currentDevId = ($('deviceId').value.trim() || ownDeviceId).toUpperCase();
+  persistAndBroadcast({ id: currentDevId, online: false, gpsGranted: false });
+  $('gpsStatus').textContent = 'Berbagi dihentikan';
+  $('sharingState').textContent = 'Tidak aktif';
+  $('stopShare').disabled = true;
+  $('startShare').disabled = false;
+};
+
+$('refreshBtn').onclick = () => {
+  loadCachedStateForDevice(watchedDeviceId);
+  $('sessionNote').textContent = `Status diperbarui pada ${new Date().toLocaleTimeString('id-ID')}.`;
+};
+
+if ($('checkTargetIdBtn')) {
+  $('checkTargetIdBtn').onclick = () => {
+    const inputVal = $('watchDeviceInput') ? $('watchDeviceInput').value : watchedDeviceId;
+    selectWatchedDevice(inputVal || watchedDeviceId);
+  };
+}
+
+if ($('centerBtn')) {
+  $('centerBtn').onclick = () => {
+    if (map && marker) {
+      map.setView(marker.getLatLng(), 15);
+    } else {
+      pushNotification('Belum ada titik lokasi aktif pada peta.', 'info');
+    }
+  };
+}
+
+window.addEventListener('DOMContentLoaded', () => {
+  let openedFromInviteLink = false;
+  try {
+    const params = new URLSearchParams(window.location.search);
+    const paramDevice = (params.get('device') || '').trim().toUpperCase();
+    const paramMode = (params.get('mode') || '').trim().toLowerCase();
+    if (paramDevice) {
+      ownDeviceId = paramDevice;
+      watchedDeviceId = paramDevice;
+      try { localStorage.setItem(OWN_DEVICE_KEY, paramDevice); } catch (e) {}
+      openedFromInviteLink = true;
+    }
+    if (paramMode === 'device') {
+      $('dashboard').classList.add('hidden');
+      $('devicePanel').classList.remove('hidden');
+      $('deviceTab').classList.add('active');
+      $('dashTab').classList.remove('active');
+    }
+  } catch (e) {}
+
+  syncDeviceIdLabels();
+  initMap();
+  setupRealtimeTransport();
+  loadCachedStateForDevice(watchedDeviceId);
+  refreshBrowserPermissionsUI();
+
+  if (openedFromInviteLink) {
+    const visitedAt = Date.now();
+    persistAndBroadcast({
+      id: ownDeviceId,
+      type: 'link_visited',
+      visitedAt,
+      lastVisitedAt: visitedAt
+    });
+    pushNotification(`Perangkat <b>${ownDeviceId}</b> membuka Send Link. Silakan setujui izin GPS.`, 'ok');
+  }
+});
+</script>
+</body>
+</html>
